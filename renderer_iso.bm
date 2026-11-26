@@ -1,0 +1,460 @@
+Sub IsoRotateCoords (wx As Double, wy As Double, rot As Integer, ru As Double, rv As Double)
+    Select Case rot
+        Case 0: ru = wx: rv = wy
+        Case 1: ru = NY - wy: rv = wx
+        Case 2: ru = NX - wx: rv = NY - wy
+        Case 3: ru = wy: rv = NX - wx
+    End Select
+End Sub
+
+Sub IsoInverse (ru As Double, rv As Double, wx As Double, wy As Double)
+    Select Case viewRot
+        Case 0: wx = ru: wy = rv
+        Case 1: wx = rv: wy = NY - ru
+        Case 2: wx = NX - ru: wy = NY - rv
+        Case 3: wx = NX - rv: wy = ru
+    End Select
+End Sub
+
+Sub IsoProject (wx As Double, wy As Double)
+    Dim ru As Double, rv As Double
+    IsoRotateCoords wx, wy, viewRot, ru, rv
+    sx = ox + (ru - rv) * 32 * zoom
+    sy = oy + (ru + rv) * 16 * zoom
+End Sub
+
+Sub IsoReset
+    viewRot = 0: zoom = 1
+    ox = MW / 2 - (busX - busY - 1) * 32
+    oy = VY * TS / 2 - (busX + busY + 2) * 16
+End Sub
+
+Sub IsoRotate (delta As Integer)
+    Dim u As Double, v As Double, wx As Double, wy As Double, ru As Double, rv As Double
+    u = (MW / 2 - ox) / (64 * zoom) + (VY * TS / 2 - oy) / (32 * zoom)
+    v = (VY * TS / 2 - oy) / (32 * zoom) - (MW / 2 - ox) / (64 * zoom)
+    IsoInverse u, v, wx, wy
+    viewRot = (viewRot + delta + 4) Mod 4
+    IsoRotateCoords wx, wy, viewRot, ru, rv
+    ox = MW / 2 - (ru - rv) * 32 * zoom
+    oy = VY * TS / 2 - (ru + rv) * 16 * zoom
+End Sub
+
+Sub IsoZoom (wheel As Long)
+    Dim nz As Double
+    nz = zoom * 1.15 ^ wheel
+    If nz < .4 Then nz = .4
+    If nz > 2.5 Then nz = 2.5
+    ox = mx - (mx - ox) * nz / zoom
+    oy = my - (my - oy) * nz / zoom
+    zoom = nz
+End Sub
+
+Sub IsoPick (px As Long, py As Long, tx As Integer, ty As Integer, valid As Integer)
+    Dim u As Double, v As Double, wx As Double, wy As Double
+    u = (px - ox) / (64 * zoom) + (py - oy) / (32 * zoom)
+    v = (py - oy) / (32 * zoom) - (px - ox) / (64 * zoom)
+    IsoInverse u, v, wx, wy
+    tx = Int(wx): ty = Int(wy)
+    valid = (tx >= 0 And tx < NX And ty >= 0 And ty < NY)
+End Sub
+
+Sub IsoTile (x As Integer, y As Integer)
+    IsoProject x + .5, y + .5
+    sy = sy - 16 * zoom
+End Sub
+
+Function IsoVisible%
+    IsoVisible% = (sx >= -40 * zoom And sx <= MW + 40 * zoom And sy >= -32 * zoom And sy <= VY * TS + 100 * zoom)
+End Function
+
+Sub IsoDraw
+    Dim oldDest As Long, x As Integer, y As Integer, d As Integer, dx As Integer, dy As Integer
+    Dim rx As Long, ry As Long, rw As Long, rh As Long, dep As Long
+    Dim ax As Double, ay As Double, wx As Double, wy As Double, t As Double, charge As Double
+    Dim hx As Integer, hy As Integer, valid As Integer, variant As Integer
+    Dim col As _Unsigned Long
+    oldDest = _Dest
+    _Dest isoSurface
+    Cls , IsoNightRGB~&(20, 27, 32)
+    For y = 0 To NY - 1
+        For x = 0 To NX - 1
+            IsoTile x, y
+            If IsoVisible% Then IsoDiamond IsoNightRGB~&(39, 49, 57), 0
+        Next
+    Next
+    For y = 0 To NY - 1
+        For x = 0 To NX - 1
+            IsoTile x, y
+            ax = sx: ay = sy + 16 * zoom
+            For d = 0 To 3
+                If links(x, y, d) Then
+                    LinkDirection d, dx, dy
+                    IsoProject x + dx + .5, y + dy + .5
+                    col = IsoNightRGB~&(100, 110, 125)
+                    If energized(x, y) Then col = IsoNightRGB~&(0, 100, 255)
+                    IsoThickLine ax, ay, sx, sy, 3 * zoom, col
+                End If
+            Next
+        Next
+    Next
+    IsoProject busX + .5, busY
+    ax = sx: ay = sy
+    IsoProject busX + .5, busY + BUS_LENGTH
+    IsoThickLine ax, ay, sx, sy, 10 * zoom, IsoNightRGB~&(0, 100, 255)
+    IsoPick mx, my, hx, hy, valid
+    If valid And mx >= 0 And mx < MW And my >= 0 And my < VY * TS And Not DispatchArea%(mx, my) Then
+        IsoTile hx, hy
+        IsoDiamond IsoNightRGBA~&(0, 120, 255, 110), IsoNightRGB~&(120, 190, 255)
+    End If
+    If selectedX >= 0 And selectedY >= 0 Then
+        IsoTile selectedX, selectedY
+        IsoDiamond IsoNightRGBA~&(255, 255, 255, 35), IsoNightRGB~&(255, 255, 255)
+    End If
+    If lineMode And anchorX >= 0 Then
+        IsoTile anchorX, anchorY
+        Circle (sx, sy + 16 * zoom), 6 * zoom, IsoNightRGB~&(120, 200, 255)
+    End If
+    rw = NX: rh = NY
+    If viewRot Mod 2 Then rw = NY: rh = NX
+    t = Timer
+    For dep = 0 To rw + rh - 2
+        For rx = 0 To rw - 1
+            ry = dep - rx
+            If ry >= 0 And ry < rh Then
+                IsoInverse rx + .5, ry + .5, wx, wy
+                x = Int(wx): y = Int(wy)
+                IsoTile x, y
+                If IsoVisible% Then
+                    variant = grassVariant(x, y) + 1
+                    Select Case terrain(x, y)
+                        Case 1: IsoHill variant
+                        Case 2: IsoFarmHatch variant, t + ((x * 17 + y * 31) Mod 97) / 48.5
+                        Case 3
+                            IsoBuilding 22 + 15 * (variant - 1), cityConnected(x, y)
+                            If cityConnected(x, y) Then IsoCityWindows x, y, variant
+                    End Select
+                    Select Case building(x, y)
+                        Case 1: IsoSolarPanel
+                        Case 2: IsoTurbine t * 2 + animPhase(x, y) * 6.283185307
+                        Case 3
+                            IsoGasPlant
+                            If energized(x, y) And simTick < GAME_HOURS And dispatchPct(0) > 0 Then
+                                IsoGasSmoke t + animPhase(x, y) * .5
+                            End If
+                        Case 4
+                            charge = 0
+                            If batteryCapacity > 0 Then charge = bessSOC(x, y) / batteryCapacity
+                            If charge < 0 Then charge = 0
+                            If charge > 1 Then charge = 1
+                            IsoBatteryPlant charge
+                        Case 5
+                            IsoFactoryPlant
+                            If energized(x, y) And simTick < GAME_HOURS Then
+                                If simTick Mod 24 >= factoryStart And simTick Mod 24 < factoryEnd Then
+                                    IsoFactorySmoke t + animPhase(x, y) * .5
+                                End If
+                            End If
+                    End Select
+                End If
+            End If
+        Next
+    Next
+    _Dest oldDest
+    _PutImage (0, 0), isoSurface
+End Sub
+
+Sub IsoDiamond (fillCol As _Unsigned Long, edgeCol As _Unsigned Long)
+    Dim w As Double, h As Double
+    w = 32 * zoom: h = 16 * zoom
+    IsoTri sx, sy, sx - w, sy + h, sx + w, sy + h, fillCol
+    IsoTri sx - w, sy + h, sx + w, sy + h, sx, sy + 2 * h, fillCol
+    If edgeCol = 0 Then Exit Sub
+    Line (sx, sy)-(sx - w, sy + h), edgeCol
+    Line (sx - w, sy + h)-(sx, sy + 2 * h), edgeCol
+    Line (sx, sy + 2 * h)-(sx + w, sy + h), edgeCol
+    Line (sx + w, sy + h)-(sx, sy), edgeCol
+End Sub
+
+Sub IsoTri (ax As Double, ay As Double, bx As Double, by As Double, cx As Double, cy As Double, col As _Unsigned Long)
+    Dim yy As Long, lo As Double, hi As Double, q As Double, nHit As Integer
+    Dim px(0 To 2) As Double, py(0 To 2) As Double, i As Integer, j As Integer
+    Dim ymin As Double, ymax As Double
+    px(0) = ax: px(1) = bx: px(2) = cx
+    py(0) = ay: py(1) = by: py(2) = cy
+    ymin = ay: ymax = ay
+    For i = 1 To 2
+        If py(i) < ymin Then ymin = py(i)
+        If py(i) > ymax Then ymax = py(i)
+    Next
+    If ymin > 479 Or ymax < 0 Then Exit Sub
+    If ymin < 0 Then ymin = 0
+    If ymax > 479 Then ymax = 479
+    For yy = -Int(-ymin) To Int(ymax)
+        lo = 1E+30: hi = -1E+30: nHit = 0
+        For i = 0 To 2
+            j = (i + 1) Mod 3
+            If py(i) <> py(j) Then
+                If (yy >= py(i) And yy < py(j)) Or (yy >= py(j) And yy < py(i)) Then
+                    q = px(i) + (yy - py(i)) * (px(j) - px(i)) / (py(j) - py(i))
+                    If q < lo Then lo = q
+                    If q > hi Then hi = q
+                    nHit = nHit + 1
+                End If
+            End If
+        Next
+        If nHit >= 2 And hi >= 0 And lo < 960 Then
+            If lo < 0 Then lo = 0
+            If hi > 959 Then hi = 959
+            Line (lo, yy)-(hi, yy), col
+        End If
+    Next
+End Sub
+
+Sub IsoBuilding (heightPx As Long, isLive As Integer)
+    Dim c1 As _Unsigned Long, c2 As _Unsigned Long, c3 As _Unsigned Long
+    c1 = IsoNightRGB~&(88, 99, 106): c2 = IsoNightRGB~&(60, 70, 78): c3 = IsoNightRGB~&(125, 137, 145)
+    If isLive Then c1 = IsoNightRGB~&(67, 135, 192): c2 = IsoNightRGB~&(36, 81, 126): c3 = IsoNightRGB~&(121, 186, 255)
+    Dim w As Double, h As Double, z As Double, b As Double
+    w = 20 * zoom: h = 10 * zoom: z = heightPx * zoom: b = sy + 16 * zoom
+    IsoTri sx - w, b, sx, b + h, sx, b + h - z, c1
+    IsoTri sx - w, b, sx, b + h - z, sx - w, b - z, c1
+    IsoTri sx, b + h, sx + w, b, sx + w, b - z, c2
+    IsoTri sx, b + h, sx + w, b - z, sx, b + h - z, c2
+    IsoTri sx, b - h - z, sx - w, b - z, sx + w, b - z, c3
+    IsoTri sx - w, b - z, sx + w, b - z, sx, b + h - z, c3
+End Sub
+
+Sub IsoTurbine (a As Double)
+    Dim b As Double, hub As Double, i As Integer, theta As Double
+    b = sy + 16 * zoom: hub = b - 58 * zoom
+    IsoTri sx - 4 * zoom, b, sx + 4 * zoom, b, sx, hub, IsoNightRGB~&(80, 155, 190)
+    For i = 0 To 2
+        theta = a + i * 2.094395102
+        IsoTri sx, hub, sx + Cos(theta) * 29 * zoom, hub + Sin(theta) * 29 * zoom, sx + Cos(theta + .28) * 15 * zoom, hub + Sin(theta + .28) * 15 * zoom, IsoNightRGB~&(107, 194, 227)
+    Next
+    Circle (sx, hub), 2 * zoom, IsoNightRGB~&(255, 255, 255)
+End Sub
+
+Sub IsoThickLine (ax As Double, ay As Double, bx As Double, by As Double, thickness As Double, col As _Unsigned Long)
+    Dim segLen As Double, normalX As Double, normalY As Double
+    segLen = Sqr((bx - ax) ^ 2 + (by - ay) ^ 2)
+    If segLen = 0 Then Exit Sub
+    normalX = -(by - ay) / segLen * thickness / 2
+    normalY = (bx - ax) / segLen * thickness / 2
+    IsoTri ax + normalX, ay + normalY, ax - normalX, ay - normalY, bx + normalX, by + normalY, col
+    IsoTri ax - normalX, ay - normalY, bx - normalX, by - normalY, bx + normalX, by + normalY, col
+End Sub
+
+Sub IsoPrism (cx As Double, baseY As Double, halfW As Double, heightPx As Double, c1 As _Unsigned Long, c2 As _Unsigned Long, c3 As _Unsigned Long)
+    Dim w As Double, h As Double, z As Double
+    w = halfW * zoom: h = w / 2: z = heightPx * zoom
+    IsoTri cx - w, baseY, cx, baseY + h, cx, baseY + h - z, c1
+    IsoTri cx - w, baseY, cx, baseY + h - z, cx - w, baseY - z, c1
+    IsoTri cx, baseY + h, cx + w, baseY, cx + w, baseY - z, c2
+    IsoTri cx, baseY + h, cx + w, baseY - z, cx, baseY + h - z, c2
+    IsoTri cx, baseY - h - z, cx - w, baseY - z, cx + w, baseY - z, c3
+    IsoTri cx - w, baseY - z, cx + w, baseY - z, cx, baseY + h - z, c3
+End Sub
+
+Sub IsoCylinder (cx As Double, baseY As Double, rad As Double, heightPx As Double)
+    Dim j As Long, rr As Double, hh As Double, q As Double
+    rr = rad * zoom: hh = heightPx * zoom
+    For j = -Int(rr) To Int(rr)
+        q = Sqr(1 - (j / rr) ^ 2) * rr / 2
+        Line (cx + j, baseY - hh + q)-(cx + j, baseY + q), IsoNightRGB~&(195, 205, 212)
+        Line (cx + j, baseY - hh - q)-(cx + j, baseY - hh + q), IsoNightRGB~&(255, 255, 255)
+    Next
+End Sub
+
+Sub IsoFactoryChimney (cx As Double, baseY As Double, rad As Double, heightPx As Double)
+    Dim j As Long, rr As Double, hh As Double, q As Double
+    rr = rad * zoom: hh = heightPx * zoom
+    For j = -Int(rr) To Int(rr)
+        q = Sqr(1 - (j / rr) ^ 2) * rr / 2
+        Line (cx + j, baseY - hh + q)-(cx + j, baseY + q), IsoNightRGB~&(190, 126, 126)
+        Line (cx + j, baseY - hh - q)-(cx + j, baseY - hh + q), IsoNightRGB~&(239, 179, 176)
+    Next
+End Sub
+
+Sub IsoSolarPanel
+    Dim b As Double, w As Double, h As Double, z As Double
+    Dim edgeCol As _Unsigned Long, panelCol As _Unsigned Long
+    b = sy + 16 * zoom: w = 23 * zoom: h = w / 2: z = 5 * zoom
+    edgeCol = IsoNightRGB~&(125, 100, 40): panelCol = IsoNightRGB~&(243, 196, 64)
+    IsoThickLine sx - w, b, sx - w, b - z, 2 * zoom, IsoNightRGB~&(180, 190, 195)
+    IsoThickLine sx + w, b, sx + w, b - z, 2 * zoom, IsoNightRGB~&(180, 190, 195)
+    IsoThickLine sx, b + h, sx, b + h - z, 2 * zoom, IsoNightRGB~&(180, 190, 195)
+    b = b - z
+    IsoTri sx, b - h, sx - w, b, sx + w, b, panelCol
+    IsoTri sx - w, b, sx + w, b, sx, b + h, panelCol
+    Line (sx, b - h)-(sx - w, b), edgeCol
+    Line (sx - w, b)-(sx, b + h), edgeCol
+    Line (sx, b + h)-(sx + w, b), edgeCol
+    Line (sx + w, b)-(sx, b - h), edgeCol
+    Line (sx - w / 2, b - h / 2)-(sx + w / 2, b + h / 2), edgeCol
+    Line (sx + w / 2, b - h / 2)-(sx - w / 2, b + h / 2), edgeCol
+End Sub
+
+Sub IsoGasPlant
+    Dim b As Double
+    b = sy + 16 * zoom
+    IsoPrism sx - 7 * zoom, b, 15, 22, IsoNightRGB~&(220, 225, 228), IsoNightRGB~&(145, 155, 163), IsoNightRGB~&(255, 255, 255)
+    IsoCylinder sx - 10 * zoom, b - 22 * zoom, 3, 17
+    IsoCylinder sx + 19 * zoom, b + 3 * zoom, 7, 15
+End Sub
+
+Sub IsoFactoryPlant
+    Dim b As Double
+    b = sy + 16 * zoom
+    IsoPrism sx, b, 20, 22, IsoNightRGB~&(190, 126, 126), IsoNightRGB~&(125, 76, 82), IsoNightRGB~&(239, 179, 176)
+    IsoFactoryChimney sx - 8 * zoom, b - 22 * zoom, 3, 17
+    IsoFactoryChimney sx + 8 * zoom, b - 22 * zoom, 3, 17
+End Sub
+
+Sub IsoFactorySmoke (smokeTime As Double)
+    Dim smokeFrame As Integer, smokeAlpha As Long
+    smokeFrame = Int(smokeTime * 6) Mod 3
+    Select Case smokeFrame
+        Case 0: smokeAlpha = 255
+        Case 1: smokeAlpha = 153
+        Case 2: smokeAlpha = 51
+    End Select
+    IsoSmokePuffs -8, smokeFrame, smokeAlpha
+    IsoSmokePuffs 8, smokeFrame, smokeAlpha
+End Sub
+
+Sub IsoGasSmoke (smokeTime As Double)
+    Dim smokeFrame As Integer, smokeAlpha As Long
+    smokeFrame = Int(smokeTime * 6) Mod 3
+    Select Case smokeFrame
+        Case 0: smokeAlpha = 128
+        Case 1: smokeAlpha = 77
+        Case 2: smokeAlpha = 26
+    End Select
+    IsoSmokePuffs -10, smokeFrame, smokeAlpha
+End Sub
+
+Sub IsoSmokePuffs (chimneyOffset As Double, smokeFrame As Integer, smokeAlpha As Long)
+    Dim puffIdx As Integer, puffX As Double, puffY As Double, puffR As Double, puffQ As Double
+    Dim puffRow As Long, smokeCol As _Unsigned Long
+    smokeCol = IsoNightRGBA~&(180, 180, 180, smokeAlpha)
+    _Blend
+    For puffIdx = 0 To 1
+        puffX = sx + (chimneyOffset + smokeFrame * 2 + puffIdx * 2) * zoom
+        puffY = sy - (27 + smokeFrame * 9 + puffIdx * 5) * zoom
+        puffR = (2 + smokeFrame * 2 + puffIdx) * zoom
+        For puffRow = -Int(puffR) To Int(puffR)
+            puffQ = Sqr(puffR * puffR - puffRow * puffRow)
+            Line (puffX - puffQ, puffY + puffRow)-(puffX + puffQ, puffY + puffRow), smokeCol
+        Next
+    Next
+End Sub
+
+Sub IsoBatteryPlant (charge As Double)
+    Dim b As Double, w As Double, h As Double, z As Double
+    b = sy + 16 * zoom: w = 20 * zoom: h = 10 * zoom: z = 18 * zoom * charge
+    IsoPrism sx, b, 20, 18, IsoNightRGB~&(42, 78, 60), IsoNightRGB~&(30, 55, 44), IsoNightRGB~&(105, 215, 153)
+    IsoTri sx - w, b, sx, b + h, sx, b + h - z, IsoNightRGB~&(105, 215, 153)
+    IsoTri sx - w, b, sx, b + h - z, sx - w, b - z, IsoNightRGB~&(105, 215, 153)
+    IsoTri sx, b + h, sx + w, b, sx + w, b - z, IsoNightRGB~&(66, 150, 99)
+    IsoTri sx, b + h, sx + w, b - z, sx, b + h - z, IsoNightRGB~&(66, 150, 99)
+End Sub
+
+Sub IsoFarmHatch (variant As Integer, clockTime As Double)
+    Dim count As Long, j As Long, rowIdx As Long, colIdx As Long, dep As Long
+    Dim u As Double, v As Double, ax As Double, ay As Double
+    Dim lean As Double, stalkH As Double, animStep As Long
+    Select Case variant
+        Case 1: count = 4: stalkH = 8
+        Case 2: count = 5: stalkH = 10
+        Case Else: count = 6: stalkH = 9
+    End Select
+    ' Five poses, eight time slots; full cycle takes two seconds.
+    animStep = Int(clockTime * 4) Mod 8
+    Select Case animStep
+        Case 0: lean = -.10 * stalkH
+        Case 1, 7: lean = -.05 * stalkH
+        Case 2, 6: lean = 0
+        Case 3, 5: lean = .05 * stalkH
+        Case 4: lean = .10 * stalkH
+    End Select
+    ' Symmetric square lattice; draw stalks back-to-front in screen space.
+    For dep = 0 To 2 * count - 2
+        For rowIdx = 0 To count - 1
+            colIdx = dep - rowIdx
+            If colIdx >= 0 And colIdx < count Then
+                u = (rowIdx + .5) / count
+                v = (colIdx + .5) / count
+                ax = sx + (u - v) * 32 * zoom
+                ay = sy + (u + v) * 16 * zoom
+                Line (ax, ay)-(ax + .60 * lean * zoom, ay - .60 * stalkH * zoom), IsoNightRGB~&(183, 145, 65)
+                IsoThickLine ax + .60 * lean * zoom, ay - .60 * stalkH * zoom, ax + lean * zoom, ay - stalkH * zoom, 1 * zoom, IsoNightRGB~&(222, 185, 91)
+            End If
+        Next
+    Next
+End Sub
+
+Sub IsoHill (variant As Integer)
+    Dim heightPx As Double
+    Select Case variant
+        Case 1: heightPx = 7
+        Case 2: heightPx = 14
+        Case Else: heightPx = 22
+    End Select
+    ' Full tile footprint: 64 x 32 at zoom 100 percent.
+    IsoPrism sx, sy + 16 * zoom, 32, heightPx, IsoNightRGB~&(39, 49, 57), IsoNightRGB~&(33, 43, 51), IsoNightRGB~&(45, 55, 63)
+End Sub
+
+Function IsoNightAlpha%
+    Select Case simTick Mod 24
+        Case 0 To 4, 22 To 23: IsoNightAlpha% = 128
+        Case 5, 21: IsoNightAlpha% = 64
+        Case Else: IsoNightAlpha% = 0
+    End Select
+End Function
+
+Function IsoNightRGB~& (redVal As Long, greenVal As Long, blueVal As Long)
+    Dim lightFactor As Double
+    lightFactor = 1 - IsoNightAlpha% / 255#
+    IsoNightRGB~& = _RGB32(redVal * lightFactor, greenVal * lightFactor, blueVal * lightFactor)
+End Function
+
+Function IsoNightRGBA~& (redVal As Long, greenVal As Long, blueVal As Long, alphaVal As Long)
+    Dim lightFactor As Double
+    lightFactor = 1 - IsoNightAlpha% / 255#
+    IsoNightRGBA~& = _RGBA32(redVal * lightFactor, greenVal * lightFactor, blueVal * lightFactor, alphaVal)
+End Function
+
+Sub IsoCityWindows (tileX As Integer, tileY As Integer, floors As Integer)
+    Dim sideIdx As Integer, rowIdx As Integer, colIdx As Integer, shadeAlpha As Integer
+    Dim winX As Double, winY As Double, winW As Double, winH As Double, slopeY As Double
+    Dim baseY As Double, wallX As Double, windowCol As _Unsigned Long
+    shadeAlpha = IsoNightAlpha%
+    If shadeAlpha = 0 Then Exit Sub
+    baseY = sy + 16 * zoom
+    winW = 5 * zoom: winH = 5 * zoom
+    For sideIdx = 0 To 1
+        If sideIdx = 0 Then
+            wallX = sx - 20 * zoom: slopeY = .5
+        Else
+            wallX = sx: slopeY = -.5
+        End If
+        For rowIdx = 0 To floors - 1
+            For colIdx = 0 To 1
+                If (tileX * 17 + tileY * 31 + rowIdx * 7 + colIdx * 3 + sideIdx * 11 + viewRot * 13) Mod 5 <> 0 Then
+                    winX = wallX + (4 + colIdx * 9) * zoom
+                    winY = baseY + (winX - wallX) * slopeY - (8 + rowIdx * 12) * zoom
+                    If sideIdx = 1 Then winY = winY + 10 * zoom
+                    If shadeAlpha = 128 Then
+                        windowCol = _RGB32(255, 220, 105)
+                    Else
+                        windowCol = _RGB32(190, 165, 85)
+                    End If
+                    IsoTri winX, winY, winX + winW, winY + winW * slopeY, winX + winW, winY + winW * slopeY - winH, windowCol
+                    IsoTri winX, winY, winX + winW, winY + winW * slopeY - winH, winX, winY - winH, windowCol
+                End If
+            Next
+        Next
+    Next
+End Sub

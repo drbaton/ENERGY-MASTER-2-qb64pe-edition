@@ -1,0 +1,83 @@
+Function HelpOkay% (px As Long, py As Long)
+    HelpOkay% = (px >= 560 And px <= 719 And py >= 596 And py <= 631)
+End Function
+
+Sub DrawHelp
+    Dim yy As Long, captionText As String, buttonColor As _Unsigned Long
+    Dim marketHour As Integer, priceX As Long, priceText As String
+    _Blend
+    Line (128, 72)-(1151, 647), _RGBA32(0, 0, 0, 200), BF
+    _PrintMode _KeepBackground
+    Color _RGB32(255, 255, 255)
+    captionText = "ENERGY MASTER 2 - HELP"
+    _PrintString ((SW - _PrintWidth(captionText)) \ 2, 88), captionText
+    yy = 118
+    HelpHeading yy, "YOUR MISSION"
+    HelpText yy, "Become a Distribution System Operator (DSO). Build your own power network, connect consumers and install power"
+    HelpText yy, "plants. Balance electricity generation and demand while keeping your business profitable over 30 days."
+    yy = yy + 6
+    HelpHeading yy, "BUILDING YOUR NETWORK"
+    HelpText yy, "Start by building power lines from the main bus. Connect cities, factories, power plants and energy storage systems."
+    HelpText yy, "Construction on farmland costs twice as much. Mountains are unavailable for construction."
+    yy = yy + 6
+    HelpHeading yy, "ECONOMY"
+    HelpText yy, "Start with 1,000 coins. Distribution fees and factory income are credited daily; market exchange is settled hourly."
+    HelpText yy, "Import always costs money. Positive export prices earn coins; negative prices cost coins. Fuel and maintenance cost extra."
+    yy = yy + 16
+    Color _RGB32(107, 194, 227)
+    captionText = "----- ENERGY MARKET PRICES (coins/MWh) -----"
+    _PrintString ((SW - _PrintWidth(captionText)) \ 2, yy), captionText
+    yy = yy + 18
+    _PrintString (152, yy), "       GAS"
+    For marketHour = 0 To 23
+        priceX = 248 + marketHour * 36
+        priceText = Right$("0" + LTrim$(Str$(marketHour)), 2)
+        _PrintString (priceX, yy), priceText
+    Next marketHour
+    yy = yy + 16
+    Color _RGB32(255, 255, 255)
+    _PrintString (152, yy), "IMPORT  " + LTrim$(Str$(gasFuelRate))
+    _PrintString (152, yy + 16), "EXPORT  " + LTrim$(Str$(gasFuelRate))
+    For marketHour = 0 To 23
+        priceX = 248 + marketHour * 36
+        _PrintString (priceX, yy), LTrim$(Str$(importPrice(marketHour)))
+        _PrintString (priceX, yy + 16), LTrim$(Str$(exportPrice(marketHour)))
+    Next marketHour
+    yy = yy + 38
+    HelpHeading yy, "GENERATION AND ENERGY STORAGE"
+    HelpText yy, "Solar and wind generation depend on weather. Gas power plants provide controllable generation but consume fuel."
+    HelpText yy, "Battery energy storage systems (BESS) charge during selected hours and discharge in the evening, with a 10% energy"
+    HelpText yy, "loss."
+    yy = yy + 6
+    HelpHeading yy, "FORECASTING AND REDISPATCH"
+    HelpText yy, "Use the 24-hour forecast to plan your operations. Adjust gas, solar and wind generation using the redispatch panel"
+    HelpText yy, "or keyboard shortcuts. Reduce generation when a surplus is expected and restore available power when needed."
+    yy = yy + 6
+    HelpHeading yy, "YOUR PERFORMANCE"
+    HelpText yy, "Every hour within the permitted tolerance counts as a Green Hour, independently of market settlement. Maximize it"
+    HelpText yy, "while maintaining a healthy budget. Press TAB to review your technical and financial performance."
+    yy = yy + 6
+    Color _RGB32(107, 194, 227)
+    captionText = "Build smart. Forecast ahead. Keep the grid balanced!"
+    _PrintString ((SW - _PrintWidth(captionText)) \ 2, 570), captionText
+    buttonColor = _RGB32(45, 61, 73)
+    If HelpOkay%(mx, my) Then buttonColor = _RGB32(76, 105, 125)
+    Line (560, 596)-(719, 631), buttonColor, BF
+    Line (560, 596)-(719, 631), _RGB32(255, 255, 255), B
+    Color _RGB32(255, 255, 255)
+    captionText = "Okay"
+    _PrintString ((SW - _PrintWidth(captionText)) \ 2, 596 + (36 - _FontHeight) \ 2), captionText
+    _PrintMode _FillBackground
+End Sub
+
+Sub HelpHeading (yy As Long, txt As String)
+    Color _RGB32(107, 194, 227)
+    _PrintString (152, yy), txt
+    yy = yy + 18
+End Sub
+
+Sub HelpText (yy As Long, txt As String)
+    Color _RGB32(255, 255, 255)
+    _PrintString (152, yy), txt
+    yy = yy + 16
+End Sub

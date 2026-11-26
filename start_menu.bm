@@ -1,0 +1,102 @@
+Function StartMenu%
+    Dim keyCode As Long, choice As Integer, i As Integer
+    Dim wasDown As Integer, bx As Integer, by As Integer
+    Dim iw As Long, ih As Long, dw As Long, dh As Long, dx As Long, dy As Long
+    Dim scaleFactor As Double, bg As _Unsigned Long
+    Dim captionText As String
+    Dim ecoWidth As Long, ecoGap As Long, ecoLeft As Long
+    iw = _Width(menuImage(0)): ih = _Height(menuImage(0))
+    scaleFactor = SW / iw
+    If ih * scaleFactor > SH * .6 Then scaleFactor = (SH * .6) / ih
+    dw = Int(iw * scaleFactor): dh = Int(ih * scaleFactor)
+    If dw < 1 Then dw = 1
+    If dh < 1 Then dh = 1
+    dx = (SW - dw) \ 2: dy = (SH - dh) \ 2 - 40
+    choice = 0
+    wasDown = _MouseButton(1)
+    Do
+        _Limit 60
+        Do While _MouseInput
+        Loop
+        mx = _MouseX: my = _MouseY: pressed = _MouseButton(1)
+        keyCode = _KeyHit
+        Select Case keyCode
+            Case 49: choice = 1
+            Case 50: choice = 2
+            Case 51: choice = 3
+            Case 27: StartMenu% = 0: Exit Function
+        End Select
+        Color , _RGB32(20, 27, 32)
+        Cls
+        _Blend
+        _PutImage (dx, dy)-(dx + dw - 1, dy + dh - 1), menuImage(0)
+        Color _RGB32(230, 235, 239), _RGB32(20, 27, 32)
+        captionText = "(C) by Jakub Dabrowski with ChatGPT (AI POWERED | HUMAN BRAINED) Poznan, Nov2026"
+        _PrintString ((SW - _PrintWidth(captionText)) \ 2, (dy - _FontHeight) \ 2), captionText
+        If iw = 1 And ih = 1 Then
+            Color _RGB32(230, 235, 239), _RGB32(20, 27, 32)
+            captionText = "ENERGY MASTER PE v2.1"
+            _PrintString ((SW - _PrintWidth(captionText)) \ 2, 230), captionText
+        End If
+        ' Center the complete checkbox group, including labels.
+        ecoWidth = 32 + _PrintWidth("Easy Economy")
+        ecoGap = 64
+        ecoLeft = (SW - ecoWidth - ecoGap - 32 - _PrintWidth("Hard Economy")) \ 2
+        ' Mutually exclusive economy checkboxes.
+        For i = 1 To 2
+            bx = ecoLeft + (i - 1) * (ecoWidth + ecoGap): by = SH - 112
+            If mx >= bx And mx < bx + ecoWidth And my >= by And my < by + 32 Then
+                If pressed And Not wasDown Then systemLevel = i
+            End If
+            Line (bx, by)-(bx + 22, by + 22), _RGB32(230, 235, 239), B
+            If systemLevel = i Then Line (bx + 4, by + 4)-(bx + 18, by + 18), _RGB32(105, 215, 153), BF
+            Color _RGB32(230, 235, 239), _RGB32(20, 27, 32)
+            If i = 1 Then captionText = "Easy Economy" Else captionText = "Hard Economy"
+            _PrintString (bx + 32, by + 4), captionText
+        Next
+        Color _RGB32(230, 235, 239), _RGB32(20, 27, 32)
+        If systemLevel = 2 Then
+            captionText = "Imbalance limit: 1 MWh | DSO Constant payment: 1 | DSO Variable payment: 0.5 | Gas: 3 | Import: 2..6 | Export: -2..4"
+        Else
+            captionText = "Imbalance limit: 3 MWh | DSO Constant payment: 2 | DSO Variable payment: 1.5 | Gas: 2 | Import: 1..3 | Export: -1..2"
+        End If
+        _PrintString ((SW - _PrintWidth(captionText)) \ 2, SH - 112 - _FontHeight - 8), captionText
+        captionText = "Build your own DSO network and balance it with the right power plants!"
+        _PrintString ((SW - _PrintWidth(captionText)) \ 2, SH - 112 - 2 * _FontHeight - 16), captionText
+        For i = 1 To 3
+            bx = (SW - 1000) \ 2 + (i - 1) * 340: by = SH - 60
+            bg = _RGB32(45, 61, 73)
+            If mx >= bx And mx < bx + 320 And my >= by And my < by + 46 Then
+                bg = _RGB32(76, 105, 125)
+                If pressed Then
+                    bg = _RGB32(38, 85, 65)
+                    If Not wasDown Then choice = i
+                End If
+            End If
+            captionText = LTrim$(Str$(i)) + " - " + DifficultyName$(i) + " map"
+            Line (bx, by)-(bx + 319, by + 45), bg, BF
+            Color _RGB32(245, 245, 245), bg
+            _PrintString (bx + (320 - _PrintWidth(captionText)) \ 2, by + (46 - _FontHeight) \ 2), captionText
+        Next
+        _Display
+        wasDown = pressed
+        If choice <> 0 Then Exit Do
+    Loop
+    StartMenu% = choice
+End Function
+
+Sub ApplyDifficulty (level As Integer)
+    Select Case level
+        Case 1: P_GRASS = 70: P_FARM = 15: P_FOREST = 5: P_CITY = 10
+        Case 2: P_GRASS = 50: P_FARM = 30: P_FOREST = 10: P_CITY = 10
+        Case 3: P_GRASS = 30: P_FARM = 30: P_FOREST = 25: P_CITY = 15
+    End Select
+End Sub
+
+Function DifficultyName$ (level As Integer)
+    Select Case level
+        Case 1: DifficultyName$ = "Easy"
+        Case 2: DifficultyName$ = "Normal"
+        Case 3: DifficultyName$ = "Hard"
+    End Select
+End Function

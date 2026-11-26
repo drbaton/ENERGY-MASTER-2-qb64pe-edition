@@ -1,0 +1,33 @@
+Function PaletteColor~& (shade As Long)
+    PaletteColor~& = _RGB32(20 + Int(235 * shade / 15 + .5), 27 + Int(228 * shade / 15 + .5), 32 + Int(223 * shade / 15 + .5))
+End Function
+
+Sub LoadIndexedAssets (images() As Long)
+    Dim assetCount As Long, assetIdx As Long, w As Long, h As Long, runCount As Long
+    Dim runLen As Long, shade As Long, i As Long, pixelPos As Long, x As Long, y As Long, chunk As Long, oldDest As Long
+    Dim c As _Unsigned Long
+    Read assetCount
+    If assetCount <> UBound(images) - LBound(images) + 1 Then Error 5
+    oldDest = _Dest
+    For assetIdx = LBound(images) To UBound(images)
+        Read w, h, runCount
+        If w < 1 Or h < 1 Or w > 4096 Or h > 4096 Or runCount < 1 Then Error 5
+        images(assetIdx) = _NewImage(w, h, 32)
+        _Dest images(assetIdx)
+        pixelPos = 0
+        For i = 1 To runCount
+            Read runLen, shade
+            If runLen < 1 Or shade < 0 Or shade > 15 Or runLen > w * h - pixelPos Then Error 5
+            c = PaletteColor~&(Int(shade * assetMaxShade / 15 + .5))
+            Do While runLen > 0
+                x = pixelPos Mod w: y = pixelPos \ w
+                chunk = w - x
+                If chunk > runLen Then chunk = runLen
+                Line (x, y)-(x + chunk - 1, y), c
+                pixelPos = pixelPos + chunk: runLen = runLen - chunk
+            Loop
+        Next i
+        If pixelPos <> w * h Then Error 5
+    Next assetIdx
+    _Dest oldDest
+End Sub
