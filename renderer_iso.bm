@@ -129,7 +129,7 @@ Sub IsoDraw
                     variant = grassVariant(x, y) + 1
                     Select Case terrain(x, y)
                         Case 1: IsoHill variant
-                        Case 2: IsoFarmHatch variant, t + ((x * 17 + y * 31) Mod 97) / 48.5
+                        Case 2: IsoFarmHatch variant, t + ((x * 17 + y * 31) Mod 97) / 48.5, x, y
                         Case 3
                             IsoBuilding 22 + 15 * (variant - 1), cityConnected(x, y)
                             If cityConnected(x, y) Then IsoCityWindows x, y, variant
@@ -361,35 +361,55 @@ Sub IsoBatteryPlant (charge As Double)
     IsoTri sx, b + h, sx + w, b - z, sx, b + h - z, IsoNightRGB~&(66, 150, 99)
 End Sub
 
-Sub IsoFarmHatch (variant As Integer, clockTime As Double)
+Sub IsoFarmHatch (variant As Integer, clockTime As Double, farmX As Integer, farmY As Integer)
     Dim count As Long, j As Long, rowIdx As Long, colIdx As Long, dep As Long
     Dim u As Double, v As Double, ax As Double, ay As Double
     Dim lean As Double, stalkH As Double, animStep As Long
+    Dim bendX As Double, bendY As Double, stemColor As _Unsigned Long, earColor As _Unsigned Long
+    Dim seedFarm As Long, jitterU As Double, jitterV As Double
     Select Case variant
         Case 1: count = 4: stalkH = 8
         Case 2: count = 5: stalkH = 10
         Case Else: count = 6: stalkH = 9
     End Select
     ' Five poses, eight time slots; full cycle takes two seconds.
+    stalkH = stalkH * 1.6
     animStep = Int(clockTime * 4) Mod 8
     Select Case animStep
-        Case 0: lean = -.10 * stalkH
-        Case 1, 7: lean = -.05 * stalkH
+        Case 0: lean = .25 * stalkH
+        Case 1, 7: lean = .12 * stalkH
         Case 2, 6: lean = 0
-        Case 3, 5: lean = .05 * stalkH
-        Case 4: lean = .10 * stalkH
+        Case 3, 5: lean = -.12 * stalkH
+        Case 4: lean = -.25 * stalkH
     End Select
-    ' Symmetric square lattice; draw stalks back-to-front in screen space.
+    bendX = lean * zoom
+    bendY = stalkH * zoom
+    ' Stable per-tile jitter; no RND calls or frame-dependent positions.
     For dep = 0 To 2 * count - 2
         For rowIdx = 0 To count - 1
             colIdx = dep - rowIdx
             If colIdx >= 0 And colIdx < count Then
-                u = (rowIdx + .5) / count
-                v = (colIdx + .5) / count
+                seedFarm = (farmX * 7919& + farmY * 104729& + rowIdx * 1543& + colIdx * 3571&) Mod 65521&
+                seedFarm = (seedFarm * 25173& + 13849&) Mod 65521&
+                jitterU = .8 * (seedFarm / 65520# - .5)
+                seedFarm = (seedFarm * 25173& + 13849&) Mod 65521&
+                jitterV = .8 * (seedFarm / 65520# - .5)
+                seedFarm = (seedFarm * 25173& + 13849&) Mod 65521&
+                If seedFarm Mod 10 < 3 Then
+                    stemColor = IsoNightRGB~&(90, 139, 65)
+                    earColor = IsoNightRGB~&(137, 174, 77)
+                Else
+                    stemColor = IsoNightRGB~&(183, 145, 65)
+                    earColor = IsoNightRGB~&(222, 185, 91)
+                End If
+                u = (rowIdx + .5 + jitterU) / count
+                v = (colIdx + .5 + jitterV) / count
                 ax = sx + (u - v) * 32 * zoom
                 ay = sy + (u + v) * 16 * zoom
-                Line (ax, ay)-(ax + .60 * lean * zoom, ay - .60 * stalkH * zoom), IsoNightRGB~&(183, 145, 65)
-                IsoThickLine ax + .60 * lean * zoom, ay - .60 * stalkH * zoom, ax + lean * zoom, ay - stalkH * zoom, 1 * zoom, IsoNightRGB~&(222, 185, 91)
+                Line (ax, ay)-(ax + .0625 * bendX, ay - .25 * bendY), stemColor
+                Line (ax + .0625 * bendX, ay - .25 * bendY)-(ax + .25 * bendX, ay - .5 * bendY), stemColor
+                Line (ax + .25 * bendX, ay - .5 * bendY)-(ax + .5625 * bendX, ay - .75 * bendY), stemColor
+                IsoThickLine ax + .5625 * bendX, ay - .75 * bendY, ax + bendX, ay - bendY, 1 * zoom, earColor
             End If
         Next
     Next
