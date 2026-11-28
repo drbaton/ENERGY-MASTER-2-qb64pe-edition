@@ -87,9 +87,9 @@ End Function
 
 Sub ApplyDifficulty (level As Integer)
     Select Case level
-        Case 1: P_GRASS = 70: P_FARM = 15: P_FOREST = 5: P_CITY = 10
+        Case 1: P_GRASS = 65: P_FARM = 15: P_FOREST = 5: P_CITY = 15
         Case 2: P_GRASS = 50: P_FARM = 30: P_FOREST = 10: P_CITY = 10
-        Case 3: P_GRASS = 30: P_FARM = 30: P_FOREST = 25: P_CITY = 15
+        Case 3: P_GRASS = 30: P_FARM = 35: P_FOREST = 30: P_CITY = 5
     End Select
 End Sub
 

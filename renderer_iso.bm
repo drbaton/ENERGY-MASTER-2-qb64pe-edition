@@ -80,7 +80,21 @@ Sub IsoDraw
     For y = 0 To NY - 1
         For x = 0 To NX - 1
             IsoTile x, y
-            If IsoVisible% Then IsoDiamond IsoNightRGB~&(39, 49, 57), 0
+            If IsoVisible% Then
+                If terrain(x, y) = 3 Then
+                    IsoDiamond IsoNightRGB~&(58, 67, 74), 0
+                Else
+                    IsoDiamond IsoNightRGB~&(39, 49, 57), 0
+                End If
+            End If
+        Next
+    Next
+    For y = 0 To NY - 1
+        For x = 0 To NX - 1
+            If terrain(x, y) = TERRAIN_ROAD Then
+                IsoTile x, y
+                If IsoVisible% Then IsoRoad x, y
+            End If
         Next
     Next
     For y = 0 To NY - 1
@@ -131,7 +145,7 @@ Sub IsoDraw
                         Case 1: IsoHill variant
                         Case 2: IsoFarmHatch variant, t + ((x * 17 + y * 31) Mod 97) / 48.5, x, y
                         Case 3
-                            IsoBuilding 22 + 15 * (variant - 1), cityConnected(x, y)
+                            IsoBuilding 22 + 15 * (variant - 1), cityConnected(x, y), x, y
                             If cityConnected(x, y) Then IsoCityWindows x, y, variant
                     End Select
                     Select Case building(x, y)
@@ -211,12 +225,21 @@ Sub IsoTri (ax As Double, ay As Double, bx As Double, by As Double, cx As Double
     Next
 End Sub
 
-Sub IsoBuilding (heightPx As Long, isLive As Integer)
+Sub IsoBuilding (heightPx As Long, isLive As Integer, tileX As Integer, tileY As Integer)
     Dim c1 As _Unsigned Long, c2 As _Unsigned Long, c3 As _Unsigned Long
     c1 = IsoNightRGB~&(88, 99, 106): c2 = IsoNightRGB~&(60, 70, 78): c3 = IsoNightRGB~&(125, 137, 145)
     If isLive Then c1 = IsoNightRGB~&(67, 135, 192): c2 = IsoNightRGB~&(36, 81, 126): c3 = IsoNightRGB~&(121, 186, 255)
+    Dim cityShade As Double, citySeed As Long
+    If IsoNightAlpha% = 0 Then
+        citySeed = (tileX * 7919& + tileY * 104729&) Mod 65521&
+        citySeed = (citySeed * 25173& + 13849&) Mod 65521&
+        cityShade = .8 + .4 * citySeed / 65520#
+        c1 = IsoCityShade~&(c1, cityShade)
+        c2 = IsoCityShade~&(c2, cityShade)
+        c3 = IsoCityShade~&(c3, cityShade)
+    End If
     Dim w As Double, h As Double, z As Double, b As Double
-    w = 20 * zoom: h = 10 * zoom: z = heightPx * zoom: b = sy + 16 * zoom
+    w = 20 * zoom: h = 10 * zoom: z = heightPx * zoom * IsoCityHeight#(tileX, tileY): b = sy + 16 * zoom
     IsoTri sx - w, b, sx, b + h, sx, b + h - z, c1
     IsoTri sx - w, b, sx, b + h - z, sx - w, b - z, c1
     IsoTri sx, b + h, sx + w, b, sx + w, b - z, c2
@@ -224,6 +247,24 @@ Sub IsoBuilding (heightPx As Long, isLive As Integer)
     IsoTri sx, b - h - z, sx - w, b - z, sx + w, b - z, c3
     IsoTri sx - w, b - z, sx + w, b - z, sx, b + h - z, c3
 End Sub
+
+Function IsoCityHeight# (tileX As Integer, tileY As Integer)
+    Dim heightSeed As Long
+    heightSeed = (tileX * 3571& + tileY * 1543& + 8191&) Mod 65521&
+    heightSeed = (heightSeed * 25173& + 13849&) Mod 65521&
+    IsoCityHeight# = .95 + .1 * heightSeed / 65520#
+End Function
+
+Function IsoCityShade~& (baseColor As _Unsigned Long, shadeFactor As Double)
+    Dim rr As Long, gg As Long, bb As Long
+    rr = _Red32(baseColor) * shadeFactor
+    gg = _Green32(baseColor) * shadeFactor
+    bb = _Blue32(baseColor) * shadeFactor
+    If rr > 255 Then rr = 255
+    If gg > 255 Then gg = 255
+    If bb > 255 Then bb = 255
+    IsoCityShade~& = _RGB32(rr, gg, bb)
+End Function
 
 Sub IsoTurbine (a As Double)
     Dim b As Double, hub As Double, i As Integer, theta As Double
@@ -450,10 +491,12 @@ Sub IsoCityWindows (tileX As Integer, tileY As Integer, floors As Integer)
     Dim sideIdx As Integer, rowIdx As Integer, colIdx As Integer, shadeAlpha As Integer
     Dim winX As Double, winY As Double, winW As Double, winH As Double, slopeY As Double
     Dim baseY As Double, wallX As Double, windowCol As _Unsigned Long
+    Dim heightFactor As Double
     shadeAlpha = IsoNightAlpha%
     If shadeAlpha = 0 Then Exit Sub
+    heightFactor = IsoCityHeight#(tileX, tileY)
     baseY = sy + 16 * zoom
-    winW = 5 * zoom: winH = 5 * zoom
+    winW = 5 * zoom: winH = 5 * zoom * heightFactor
     For sideIdx = 0 To 1
         If sideIdx = 0 Then
             wallX = sx - 20 * zoom: slopeY = .5
@@ -464,7 +507,7 @@ Sub IsoCityWindows (tileX As Integer, tileY As Integer, floors As Integer)
             For colIdx = 0 To 1
                 If (tileX * 17 + tileY * 31 + rowIdx * 7 + colIdx * 3 + sideIdx * 11 + viewRot * 13) Mod 5 <> 0 Then
                     winX = wallX + (4 + colIdx * 9) * zoom
-                    winY = baseY + (winX - wallX) * slopeY - (8 + rowIdx * 12) * zoom
+                    winY = baseY + (winX - wallX) * slopeY - (8 + rowIdx * 12) * zoom * heightFactor
                     If sideIdx = 1 Then winY = winY + 10 * zoom
                     If shadeAlpha = 128 Then
                         windowCol = _RGB32(255, 220, 105)
@@ -477,4 +520,54 @@ Sub IsoCityWindows (tileX As Integer, tileY As Integer, floors As Integer)
             Next
         Next
     Next
+End Sub
+
+Sub IsoRoad (tx As Integer, ty As Integer)
+    Dim roadDir As Integer, roadDX As Integer, roadDY As Integer
+    Dim nextX As Integer, nextY As Integer, roadOK As Integer
+    Dim roadCol As _Unsigned Long, armCol As _Unsigned Long
+    Dim halfRoad As Double, armHalf As Double
+    halfRoad = .15
+    roadCol = IsoNightRGB~&(78, 85, 91)
+    IsoRoadQuad tx + .5 - halfRoad, ty + .5 - halfRoad, tx + .5 + halfRoad, ty + .5 + halfRoad, roadCol
+    For roadDir = 0 To 3
+        roadDX = 0: roadDY = 0
+        Select Case roadDir
+            Case 0: roadDX = -1
+            Case 1: roadDX = 1
+            Case 2: roadDY = -1
+            Case 3: roadDY = 1
+        End Select
+        nextX = tx + roadDX: nextY = ty + roadDY
+        roadOK = 0: armHalf = halfRoad: armCol = roadCol
+        If nextX < 0 Or nextX >= NX Or nextY < 0 Or nextY >= NY Then
+            roadOK = -1
+        Else
+            If terrain(nextX, nextY) = TERRAIN_ROAD Then
+                roadOK = -1
+            End If
+        End If
+        If roadOK Then
+            Select Case roadDir
+                Case 0: IsoRoadQuad tx, ty + .5 - armHalf, tx + .5 - halfRoad, ty + .5 + armHalf, armCol
+                Case 1: IsoRoadQuad tx + .5 + halfRoad, ty + .5 - armHalf, tx + 1, ty + .5 + armHalf, armCol
+                Case 2: IsoRoadQuad tx + .5 - armHalf, ty, tx + .5 + armHalf, ty + .5 - halfRoad, armCol
+                Case 3: IsoRoadQuad tx + .5 - armHalf, ty + .5 + halfRoad, tx + .5 + armHalf, ty + 1, armCol
+            End Select
+        End If
+    Next
+End Sub
+
+Sub IsoRoadQuad (leftX As Double, topY As Double, rightX As Double, bottomY As Double, roadCol As _Unsigned Long)
+    Dim roadPX(0 To 3) As Double, roadPY(0 To 3) As Double
+    IsoProject leftX, topY
+    roadPX(0) = sx: roadPY(0) = sy
+    IsoProject rightX, topY
+    roadPX(1) = sx: roadPY(1) = sy
+    IsoProject rightX, bottomY
+    roadPX(2) = sx: roadPY(2) = sy
+    IsoProject leftX, bottomY
+    roadPX(3) = sx: roadPY(3) = sy
+    IsoTri roadPX(0), roadPY(0), roadPX(1), roadPY(1), roadPX(2), roadPY(2), roadCol
+    IsoTri roadPX(0), roadPY(0), roadPX(2), roadPY(2), roadPX(3), roadPY(3), roadCol
 End Sub
